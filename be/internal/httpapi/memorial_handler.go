@@ -540,6 +540,36 @@ func (h *MemorialHandler) Urn(w http.ResponseWriter, r *http.Request) {
 func spiritInput(p spiritPayload) memorial.SpiritInput {
 	return memorial.SpiritInput{ID: p.ID, HouseID: p.HouseID, TabletID: p.TabletID, FullName: p.FullName, DharmaName: p.DharmaName, FamiliarName: p.FamiliarName, Gender: p.Gender, BirthDate: p.BirthDate, DeathDate: p.DeathDate, BirthLunar: p.BirthLunar, DeathLunar: p.DeathLunar, BirthYear: p.BirthYear, DeathYear: p.DeathYear, Status: p.Status, EnteredWorshipAreaAt: p.EnteredWorshipAreaAt, EnshrinedAt: p.EnshrinedAt, Age: p.Age, ImageURL: p.ImageURL, BurialPlace: p.BurialPlace, Sender: p.Sender, SentMonth: p.SentMonth, Notes: p.Notes, HasUrn: p.HasUrn}
 }
+func (h *MemorialHandler) UrnReturnDetails(w http.ResponseWriter, r *http.Request) {
+	details, err := h.service.GetUrnReturn(r.Context(), actor(r), r.PathValue("id"))
+	h.write(w, map[string]any{"details": details}, err, http.StatusOK)
+}
+
+func (h *MemorialHandler) UrnReturnPreview(w http.ResponseWriter, r *http.Request) {
+	h.urnReturnUpload(w, r, false)
+}
+func (h *MemorialHandler) UrnReturnImport(w http.ResponseWriter, r *http.Request) {
+	h.urnReturnUpload(w, r, true)
+}
+func (h *MemorialHandler) urnReturnUpload(w http.ResponseWriter, r *http.Request, commit bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxSpiritImportFileSize+(1<<16))
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
+	houseID, raw, ok := readSpiritImportUpload(w, r)
+	if !ok {
+		return
+	}
+	preview, count, err := h.service.ImportUrnReturns(r.Context(), actor(r), houseID, raw, commit)
+	if err == nil && commit && len(preview.Errors) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"preview": preview, "imported": 0})
+		return
+	}
+	h.write(w, map[string]any{"preview": preview, "imported": count}, err, http.StatusOK)
+}
+
 func readSpiritImportUpload(w http.ResponseWriter, r *http.Request) (string, []byte, bool) {
 	if err := r.ParseMultipartForm(maxSpiritImportFileSize); err != nil {
 		writeError(w, 400, "invalid_input", "Không đọc được file import")

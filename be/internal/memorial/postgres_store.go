@@ -45,9 +45,6 @@ func (s *PostgresStore) GetUrn(ctx context.Context, a Actor, id string) (Urn, er
 }
 func (s *PostgresStore) CreateUrn(ctx context.Context, v Urn) (Urn, error) {
 	e := s.pool.QueryRow(ctx, `INSERT INTO urns(id,spirit_id,code,urn_type,material,color,dimensions,storage_location,installed_at,moved_at,image_url,status,notes,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::date,NULLIF($10,'')::date,$11,$12,$13,$14,$15) RETURNING created_at,updated_at`, v.ID, v.SpiritID, v.Code, v.UrnType, v.Material, v.Color, v.Dimensions, v.StorageLocation, v.InstalledAt, v.MovedAt, v.ImageURL, v.Status, v.Notes, v.CreatedAt, v.UpdatedAt).Scan(&v.CreatedAt, &v.UpdatedAt)
-	if e == nil {
-		_, e = s.pool.Exec(ctx, `UPDATE spirits SET has_urn=true WHERE id=$1`, v.SpiritID)
-	}
 	return v, mapErr(e)
 }
 func (s *PostgresStore) UpdateUrn(ctx context.Context, v Urn) (Urn, error) {
@@ -55,13 +52,11 @@ func (s *PostgresStore) UpdateUrn(ctx context.Context, v Urn) (Urn, error) {
 	return v, mapErr(e)
 }
 func (s *PostgresStore) DeleteUrn(ctx context.Context, id string) error {
-	var spirit string
-	e := s.pool.QueryRow(ctx, `DELETE FROM urns WHERE id=$1 RETURNING spirit_id`, id).Scan(&spirit)
-	if e != nil {
-		return mapErr(e)
+	tag, err := s.pool.Exec(ctx, `DELETE FROM urns WHERE id=$1`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
-	_, e = s.pool.Exec(ctx, `UPDATE spirits SET has_urn=false WHERE id=$1`, spirit)
-	return mapErr(e)
+	return mapErr(err)
 }
 func (s *PostgresStore) ListUrnHistory(ctx context.Context, urnID string) ([]UrnHistory, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id,urn_id,status,storage_location,changed_at::text,notes,created_at FROM urn_history WHERE urn_id=$1 ORDER BY changed_at DESC,created_at DESC`, urnID)

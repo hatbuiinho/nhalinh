@@ -440,3 +440,17 @@ async function apiBlob(path: string) {
 		filename: response.headers.get('Content-Disposition')
 	};
 }
+
+export async function uploadUrnReturns(file: File, houseId: string, commit: boolean) {
+ const body = new FormData();
+ body.set('house_id', houseId);
+ body.set('file', file);
+ return apiRequest<{
+  preview: { matched: number; matches: { row: number; name: string; position: string }[]; errors: { row_number: number; message: string }[] };
+  imported: number;
+ }>(commit ? '/api/urns/returns/import' : '/api/urns/returns/preview', { method: 'POST', body });
+}
+
+export type UrnReturnDetails = { date: string; recipient: string; relationship: string; notes: string };
+export const getUrnReturnDetails = (id: string) =>
+ apiRequest<{ details: UrnReturnDetails | null }>(`/api/urns/${encodeURIComponent(id)}/return-details`);
